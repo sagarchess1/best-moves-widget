@@ -1,0 +1,31 @@
+# Best moves widget
+
+A stream overlay that shows the engine's top three moves for a live chess game, each with its evaluation. Made for OBS as a Browser source with a transparent background.
+
+## Use
+
+1. Open `index.html` (the setup page) and paste a Lichess broadcast link: a tournament, a round, or one board.
+2. Copy the address it gives you.
+3. In OBS: Sources, +, Browser. Paste the address and set the size shown on the setup page (card 440 x 320, strip 1200 x 115).
+
+Nothing else has to run. A tournament link follows the round being played and moves to the next round by itself.
+
+## What it shows
+
+- Each row is the evaluation and the move with its number: `24. Nf3` when White is to play, `24...Nf6` when Black is.
+- Evaluations are from White's side: a white pill means White is better, a black pill means Black is better.
+- When the best move is the only good one, the heading changes to "Only move" and the row turns blue.
+
+## Where the evaluation comes from
+
+The widget reads the moves from the Lichess broadcast API. For each position it asks Lichess for its stored evaluation; when Lichess has fewer than three lines, a small Stockfish that runs inside the page fills in.
+
+## Address options
+
+`widget.html?src=<Lichess broadcast link>` plus, if wanted: `layout=strip`, `lines=1` to `3`, `board=2` (second board of the round), `engine=0` (Lichess only), `lichess=0` (own engine only), `accent=c80d28` (colour of the small bar).
+
+## Credits and licences
+
+- Engine: [Stockfish.js](https://github.com/nmrugg/stockfish.js) 19.0.1, lite single-threaded build, by Nathan Rugg, built from [Stockfish](https://github.com/official-stockfish/Stockfish). Licensed under GPL-3.0; the licence text is in `sf/COPYING.txt` and the source is at https://github.com/nmrugg/stockfish.js/tree/v19.0.1. The files in `sf/` are unmodified.
+- Font: Montserrat, SIL Open Font License 1.1 (`fonts/OFL.txt`).
+- Game data and stored evaluations: [Lichess](https://lichess.org/api).

@@ -1,0 +1,449 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Best moves</title>
+<style>
+@font-face { font-family: Montserrat; font-weight: 500; src: url(fonts/Montserrat-Medium.ttf); }
+@font-face { font-family: Montserrat; font-weight: 600; src: url(fonts/Montserrat-SemiBold.ttf); }
+@font-face { font-family: Montserrat; font-weight: 700; src: url(fonts/Montserrat-Bold.ttf); }
+@font-face { font-family: Montserrat; font-weight: 800; src: url(fonts/Montserrat-ExtraBold.ttf); }
+
+:root { --accent: #c80d28; --blue: #2f8fff; font-size: calc(100vw / 22); }
+html.strip { font-size: calc(100vw / 60); }
+* { box-sizing: border-box; }
+html, body { margin: 0; background: transparent; overflow: hidden; }
+body { font-family: Montserrat, "Segoe UI", sans-serif; color: #fff; -webkit-font-smoothing: antialiased; }
+html.bg body { background: #3a4a3f linear-gradient(135deg, #2c3a4a, #4a3a2c); min-height: 100vh; }
+
+.card {
+  margin: .5rem; padding: 1rem;
+  background: linear-gradient(165deg, rgba(30, 30, 38, .97), rgba(13, 13, 17, .97));
+  border: 1px solid rgba(255, 255, 255, .1); border-radius: 1.1rem;
+  box-shadow: 0 .35rem 1.1rem rgba(0, 0, 0, .4);
+  transition: opacity .45s ease, transform .45s ease;
+}
+body.off .card { opacity: 0; transform: translateY(.7rem); }
+
+.head { display: flex; align-items: center; padding: 0 .1rem; white-space: nowrap; }
+.tag { display: flex; align-items: center; gap: .6rem; font-size: 1.12rem; font-weight: 800; letter-spacing: .2em; text-transform: uppercase; transition: color .3s; }
+.tag::before { content: ""; width: .36rem; height: 1.3rem; border-radius: .18rem; background: var(--accent); transition: background .3s; }
+.words { display: flex; gap: .5em; }
+body.only .tag { color: #9dccff; }
+body.only .tag::before { background: var(--blue); }
+
+.rows { display: grid; gap: .42rem; margin-top: .8rem; }
+.row {
+  display: flex; align-items: center; gap: .9rem; height: 3.05rem; padding: 0 .8rem 0 .5rem; overflow: hidden;
+  border-radius: .7rem; background: rgba(255, 255, 255, .05); transition: background .3s, box-shadow .3s;
+}
+.row.best { height: 3.6rem; background: rgba(255, 255, 255, .1); }
+body.only .row.best { background: linear-gradient(90deg, rgba(47, 143, 255, .55), rgba(47, 143, 255, .24)); box-shadow: inset 0 0 0 .09rem rgba(125, 188, 255, .8); }
+.row.in { animation: in .35s ease both; }
+@keyframes in { from { opacity: 0; transform: translateX(-.5rem); } to { opacity: 1; transform: none; } }
+
+.pill {
+  flex: none; width: 4.9rem; padding: .34rem 0; border-radius: .5rem; text-align: center;
+  font-size: 1.14rem; font-weight: 800; font-variant-numeric: tabular-nums; letter-spacing: .01em;
+  transition: background .3s, color .3s;
+}
+.pill.w { background: #f6f6f8; color: #0f0f13; }
+.pill.b { background: #08080b; color: #fff; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .3); }
+.pill.eq { background: #9a9aa8; color: #0f0f13; }
+.row.best .pill { font-size: 1.26rem; padding: .42rem 0; }
+
+.mv { display: flex; align-items: baseline; gap: .26rem; white-space: nowrap; font-size: 1.62rem; font-weight: 800; letter-spacing: -.01em; color: #e4e4ec; }
+.row.best .mv { font-size: 2rem; color: #fff; }
+.no { font-size: .62em; font-weight: 700; letter-spacing: 0; color: #a4a4b3; font-variant-numeric: tabular-nums; }
+body.only .row.best .no { color: #d3e8ff; }
+
+.note { min-height: 3.6rem; padding: .6rem 1rem; display: flex; align-items: center; justify-content: center; text-align: center; font-size: 1.05rem; font-weight: 600; color: #a5a5b4; border-radius: .7rem; background: rgba(255, 255, 255, .05); }
+.ghost { opacity: 0; animation: pulse 1.2s ease-in-out .9s infinite; }
+@keyframes pulse { 0%, 100% { opacity: .35; } 50% { opacity: .8; } }
+
+/* wide strip for a bottom band: layout=strip */
+html.strip .card { display: flex; align-items: center; gap: 1.1rem; padding: .8rem 1rem; }
+html.strip .head { flex: none; }
+/* in the strip the heading is two big words, one above the other */
+html.strip .tag { font-size: 1.5rem; gap: .7rem; letter-spacing: .14em; }
+html.strip .tag::before { width: .42rem; height: 3.1rem; border-radius: .21rem; }
+html.strip .words { flex-direction: column; gap: 0; line-height: 1.1; }
+html.strip .rows { flex: 1; margin-top: 0; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .6rem; }
+html.strip .row, html.strip .row.best { height: 3.6rem; }
+html.strip .row .mv, html.strip .row.best .mv { font-size: 1.8rem; }
+html.strip .note { grid-column: 1 / -1; min-height: 3.6rem; }
+</style>
+</head>
+<body class="off">
+<div class="card">
+  <div class="head"><span class="tag"><span class="words"><span id="tag1">Best</span><span id="tag2">moves</span></span></span></div>
+  <div class="rows" id="rows"></div>
+</div>
+<script>var module = { exports: {} };</script>
+<script src="chess.js"></script>
+<script>
+// Best-moves widget with nothing to start: this page follows a Lichess broadcast by itself.
+// Evaluation: Lichess's stored evaluation when it has enough lines, a small Stockfish inside this page otherwise.
+// Address: widget.html?src=<Lichess broadcast link>  (&layout=strip, &lines=1..3, &board=2, &engine=0, &lichess=0, &accent=c80d28, &bg=1)
+// Each row is the evaluation and the move with its number: "24. Nf3" when White is to play, "24...Nf6" when Black is.
+// When the best move is the only good one, the heading turns to "Only move" and the row turns blue.
+(() => {
+const C = module.exports;
+const q = new URLSearchParams(location.search);
+const SRC = q.get('src') || '';
+const FEN = q.get('fen') || '';   // a single position instead of a broadcast, for trying the look
+const LINES = Math.max(1, Math.min(3, +q.get('lines') || 3));
+const USE_ENGINE = q.get('engine') !== '0';
+const USE_LICHESS = q.get('lichess') !== '0';
+const BOARD = +q.get('board') || 0;
+const DEBUG = !!q.get('debug');
+const LI = 'https://lichess.org';
+const START_FEN = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
+const MIN_DEPTH = 12;        // the page's own engine shows nothing before this depth
+const GOOD_CLOUD = 24;       // a Lichess evaluation this deep stops the page's own engine
+const ENGINE_SECONDS = 60;   // the page's own engine thinks at most this long about one position
+const CLOUD_AT = [0, 6, 15, 30, 60, 120, 240];   // seconds after a move at which Lichess is asked (again)
+const ONLY_GAP = 0.25;       // how much worse the second move must be (on a scale from -1 lost to +1 won) for "only move"
+
+if (q.get('layout') === 'strip') document.documentElement.classList.add('strip');
+if (q.get('bg')) document.documentElement.classList.add('bg');
+if (/^[0-9a-f]{6}$/i.test(q.get('accent') || '')) document.documentElement.style.setProperty('--accent', '#' + q.get('accent'));
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const log = (...a) => { if (DEBUG) console.log('[widget]', ...a); };
+
+// ---------- PGN ----------
+function movetextToSans(body) {
+  let s = body.replace(/\{[^}]*\}/g, ' ');
+  let prev;
+  do { prev = s; s = s.replace(/\([^()]*\)/g, ' '); } while (s !== prev);
+  s = s.replace(/\$\d+/g, ' ').replace(/\d+\.+/g, ' ');
+  const out = [];
+  for (let t of s.split(/\s+/)) {
+    if (!t || t === '*' || t === '1-0' || t === '0-1' || t === '1/2-1/2') continue;
+    t = t.replace(/^0-0-0/, 'O-O-O').replace(/^0-0/, 'O-O');
+    if (/^[KQRBNOa-h]/.test(t)) out.push(t);
+  }
+  return out;
+}
+function replay(startFen, sans) {
+  let st = C.parseFen(startFen);
+  const ucis = [], clean = [];
+  for (const s of sans) {
+    let m;
+    try { m = C.fromSan(st, s); } catch (e) { break; }
+    clean.push(C.san(st, m)); ucis.push(C.toUci(m)); st = C.apply(st, m);
+  }
+  return { st, fen: C.toFen(st), ucis, sans: clean };
+}
+// reads PGN text line by line; a game is complete at the blank line after its moves or when the next [Event] begins
+function pgnReader(onGame) {
+  let buf = '', cur = null;
+  const flush = () => { if (!cur) return; onGame(cur.h, movetextToSans(cur.body)); cur = null; };
+  return {
+    feed(chunk) {
+      buf += chunk.replace(/\r/g, '');
+      let i;
+      while ((i = buf.indexOf('\n')) >= 0) {
+        const t = buf.slice(0, i).trim();
+        buf = buf.slice(i + 1);
+        const m = t.match(/^\[(\w+)\s+"(.*)"\]$/);
+        if (m) { if (m[1] === 'Event' || (cur && cur.body)) flush(); if (!cur) cur = { h: {}, body: '' }; cur.h[m[1]] = m[2]; }
+        else if (t) { if (cur) cur.body += ' ' + t; }
+        else if (cur && cur.body) flush();
+      }
+    },
+    idle() { flush(); },                                                                  // a last game with no moves yet
+    end() { if (buf.trim() && cur) cur.body += ' ' + buf.trim(); buf = ''; flush(); },    // the text is complete
+  };
+}
+
+// ---------- games ----------
+const games = new Map();
+let pinned = '';
+function upsertGame(h, sans) {
+  const key = h.GameURL || h.Site + '|' + h.White + '|' + h.Black;
+  const startFen = h.FEN || START_FEN;
+  const r = replay(startFen, sans);
+  games.set(key, { key, result: h.Result || '*', startFen, sans: r.sans, ucis: r.ucis, fen: r.fen });
+}
+function pickGame() {
+  const all = [...games.values()];
+  if (pinned && games.has(pinned)) return games.get(pinned);
+  if (BOARD && all[BOARD - 1]) return all[BOARD - 1];
+  return all.find(g => g.result === '*' && g.sans.length) || all.find(g => g.result === '*') || all[0] || null;
+}
+
+// ---------- the position on air and its evaluations ----------
+let pos = null;                    // { key, fen, stm, status, result, cmd, need }
+let cloud = null, local = null;    // { depth, lines: [{ type: 'cp'|'mate', val (White's side), pv: [uci] }] }
+let cloudTimers = [];
+function refreshPosition() {
+  const g = pickGame();
+  if (!g) { pos = null; engine.setPosition(null); return draw(); }
+  const key = g.startFen + ' ' + g.ucis.join(' ');
+  if (pos && pos.key === key && pos.result === g.result) return;
+  const changed = !pos || pos.key !== key;
+  const st = C.parseFen(g.fen);
+  const legal = C.legal(st);
+  let status = 'live';
+  if (!legal.length) status = C.inCheck(st, st.w) ? 'mate' : 'stalemate';
+  else if (g.result !== '*') status = 'over';
+  // a recapture that is the only way to take back is not worth an "only move" highlight
+  const n = g.sans.length, lastTo = n ? g.ucis[n - 1].slice(2, 4) : '';
+  const retakes = n && g.sans[n - 1].includes('x') ? legal.filter(m => m.to === lastTo).length : 0;
+  pos = {
+    key, fen: g.fen, stm: st.w ? 'w' : 'b', status, result: g.result, need: Math.min(LINES, legal.length),
+    moveNo: st.fm, legal: legal.length, plainRetake: retakes === 1 ? lastTo : '',
+    cmd: 'position ' + (g.startFen === START_FEN ? 'startpos' : 'fen ' + g.startFen) + (g.ucis.length ? ' moves ' + g.ucis.join(' ') : ''),
+  };
+  if (changed) {
+    cloud = null; local = null;
+    cloudTimers.forEach(clearTimeout); cloudTimers = [];
+    if (legal.length) {
+      if (USE_LICHESS) for (const s of CLOUD_AT) cloudTimers.push(setTimeout(askLichess, s * 1000, pos));
+      if (USE_ENGINE) engine.setPosition(pos);
+    } else engine.setPosition(null);
+  }
+  draw();
+}
+
+// ---------- Lichess's stored evaluation ----------
+let cloudPause = 0;
+async function askLichess(p) {
+  if (!pos || pos.key !== p.key || Date.now() < cloudPause) return;
+  if (cloud && cloud.lines.length >= p.need && cloud.depth >= GOOD_CLOUD) return;   // already good
+  const ask = async n => {
+    const r = await fetch(LI + '/api/cloud-eval?multiPv=' + n + '&fen=' + encodeURIComponent(p.fen));
+    if (r.status === 429) { cloudPause = Date.now() + 70000; return null; }
+    if (!r.ok) return null;
+    return r.json();
+  };
+  try {
+    let j = await ask(3);
+    if (!j && !USE_ENGINE) j = await ask(1);          // with no engine of our own, one line is better than none
+    if (!j || !pos || pos.key !== p.key) return;
+    const lines = (j.pvs || []).map(v => ({
+      type: v.mate !== undefined ? 'mate' : 'cp', val: v.mate !== undefined ? v.mate : v.cp, pv: String(v.moves || '').split(' ').filter(Boolean),
+    })).filter(l => l.pv.length);
+    if (!cloud || j.depth >= cloud.depth || lines.length > cloud.lines.length) cloud = { depth: j.depth, lines };
+    log('lichess', j.depth, lines.length);
+    if (cloud.lines.length >= p.need && cloud.depth >= GOOD_CLOUD) engine.setPosition(null);   // no need to keep thinking
+    draw();
+  } catch (e) { log('lichess failed', e.message); }
+}
+
+// ---------- the small Stockfish inside this page ----------
+const engine = {
+  w: null, state: 'off', want: null, cur: null,
+  start() {
+    if (!USE_ENGINE) return;
+    try { this.w = new Worker('sf/stockfish-19-lite-single.js'); } catch (e) { log('no worker', e.message); return; }
+    this.w.onerror = e => { log('engine error', e.message); this.state = 'off'; };
+    this.w.onmessage = ev => this.onLine(String(ev.data));
+    this.state = 'boot';
+    this.w.postMessage('uci');
+  },
+  send(s) { if (this.w) this.w.postMessage(s); },
+  onLine(l) {
+    if (l === 'uciok') { this.send('setoption name MultiPV value 3'); this.send('setoption name Hash value 128'); this.send('isready'); }
+    else if (l === 'readyok' && this.state === 'boot') { this.state = 'idle'; this.kick(); }
+    else if (l.startsWith('bestmove')) { this.state = 'idle'; this.kick(); }
+    else if (this.state === 'searching' && l.startsWith('info') && l.includes(' pv ') && !/bound/.test(l)) {
+      const sc = l.match(/ score (cp|mate) (-?\d+)/);
+      if (!sc || !pos || !this.cur || this.cur.key !== pos.key) return;
+      const depth = +(l.match(/ depth (\d+)/) || [0, 0])[1];
+      const idx = +(l.match(/ multipv (\d+)/) || [0, 1])[1] - 1;
+      const sign = pos.stm === 'w' ? 1 : -1;      // the engine counts from the side to move; the widget from White's side
+      if (!local) local = { depth: 0, lines: [] };
+      local.lines[idx] = { type: sc[1], val: +sc[2] * sign, pv: l.split(' pv ')[1].trim().split(/\s+/) };
+      if (idx === 0) local.depth = depth;
+      draw();
+    }
+  },
+  setPosition(p) { this.want = p; this.kick(); },
+  kick() {
+    if (this.state === 'searching') {
+      if (!this.want || !this.cur || this.want.key !== this.cur.key) { this.send('stop'); this.state = 'stopping'; }
+      return;
+    }
+    if (this.state !== 'idle' || !this.want) return;
+    if (this.cur && this.cur.key === this.want.key) return;
+    this.cur = this.want;
+    this.send(this.cur.cmd);
+    this.send('go movetime ' + ENGINE_SECONDS * 1000);
+    this.state = 'searching';
+  },
+};
+
+// ---------- from engine lines to what is shown ----------
+function fmtEval(l) {
+  if (l.type === 'mate') return { text: (l.val > 0 ? '+' : '−') + 'M' + Math.abs(l.val), side: l.val > 0 ? 'w' : 'b' };
+  const a = Math.abs(l.val) / 100;
+  if (Math.abs(l.val) < 1) return { text: '0.00', side: 'eq' };
+  return { text: (l.val > 0 ? '+' : '−') + (a >= 10 ? a.toFixed(1) : a.toFixed(2)), side: l.val > 0 ? 'w' : 'b' };
+}
+// Lichess writes castling as king-takes-rook (e1h1); turn it into the usual e1g1
+function normUci(st, u) {
+  const p = st.b[u.slice(0, 2)], t = st.b[u.slice(2, 4)];
+  if (p && t && p.toUpperCase() === 'K' && t.toUpperCase() === 'R' && (p === 'K') === (t === 'R')) return u.slice(0, 2) + (u[2] > u[0] ? 'g' : 'c') + u[3];
+  return u;
+}
+function describe(l, fen) {
+  const st = C.parseFen(fen), L = C.legal(st);
+  const m = l.pv.length ? C.fromUci(st, normUci(st, l.pv[0]), L) : null;
+  return m ? Object.assign({ uci: C.toUci(m), san: C.san(st, m, L) }, fmtEval(l)) : null;
+}
+// "Only move": the best move keeps the game where it is and the second best does not
+function isOnlyMove(lines, first) {
+  if (pos.legal === 1) return true;
+  if (lines.length < 2 || !first) return false;
+  if (pos.plainRetake && first.uci.slice(2, 4) === pos.plainRetake) return false;
+  const chance = l => l.type === 'mate' ? (l.val > 0 ? 1 : -1) : 2 / (1 + Math.exp(-0.00368208 * l.val)) - 1;   // from White's side
+  const mover = pos.stm === 'w' ? 1 : -1;
+  return mover * (chance(lines[0]) - chance(lines[1])) >= ONLY_GAP;
+}
+function chosen() {
+  const c = cloud && cloud.lines.filter(Boolean).length >= pos.need ? cloud : null;
+  const e = local && local.depth >= MIN_DEPTH && local.lines.filter(Boolean).length >= pos.need ? local : null;
+  if (c && e) return c.depth >= e.depth ? c : e;
+  return c || e || (!USE_ENGINE && cloud) || null;
+}
+
+// ---------- drawing ----------
+const rowsEl = document.getElementById('rows');
+const nodes = new Map();
+let shownKey, noteKind = '', drawTimer = null;
+function note(kind, text, ghost) {
+  if (noteKind === kind) return;
+  nodes.clear(); noteKind = kind; rowsEl.innerHTML = '';
+  for (let i = 0; i < (ghost ? LINES : 1); i++) {
+    const d = document.createElement('div');
+    d.className = ghost ? 'row ghost' + (i ? '' : ' best') : 'note';
+    if (!ghost) d.textContent = text;
+    rowsEl.appendChild(d);
+  }
+}
+function draw() { if (!drawTimer) drawTimer = setTimeout(() => { drawTimer = null; render(); }, 200); }
+function render() {
+  if (!SRC && !FEN) { document.body.classList.remove('off'); return note('help', 'Add the game to the address: ?src= and a Lichess broadcast link'); }
+  document.body.classList.toggle('off', !pos);
+  if (!pos) return;
+  if (pos.key !== shownKey) { shownKey = pos.key; noteKind = ''; nodes.clear(); rowsEl.innerHTML = ''; }
+  const src = pos.status === 'mate' || pos.status === 'stalemate' ? null : chosen();
+  const raw = src ? src.lines.filter(Boolean) : [];
+  const lines = raw.slice(0, LINES).map(l => describe(l, pos.fen)).filter(Boolean);
+  const only = lines.length > 0 && isOnlyMove(raw, lines[0]);
+  document.body.classList.toggle('only', only);
+  document.getElementById('tag1').textContent = only ? 'Only' : 'Best';
+  document.getElementById('tag2').textContent = only || LINES === 1 ? 'move' : 'moves';
+  if (DEBUG) document.title = src ? (src === cloud ? 'Lichess' : 'Page engine') + ' depth ' + src.depth : 'waiting';
+  if (pos.status === 'mate') return note('mate', 'Checkmate');
+  if (pos.status === 'stalemate') return note('stale', 'Stalemate');
+  if (!lines.length) return note('wait', '', true);
+  const no = pos.moveNo + (pos.stm === 'w' ? '.' : '...');
+
+  if (noteKind) { noteKind = ''; rowsEl.innerHTML = ''; }
+  const oldTop = new Map(), oldLeft = new Map();
+  for (const [k, el] of nodes) { oldTop.set(k, el.offsetTop); oldLeft.set(k, el.offsetLeft); }
+  const keep = new Set();
+  lines.forEach((l, i) => {
+    if (keep.has(l.uci)) return;
+    let el = nodes.get(l.uci);
+    if (!el) {
+      el = document.createElement('div');
+      el.innerHTML = '<span class="pill"></span><span class="mv"><span class="no"></span><span></span></span>';
+      el.className = 'row in';
+      nodes.set(l.uci, el);
+    } else el.classList.remove('in');
+    el.classList.toggle('best', i === 0);
+    el.children[0].className = 'pill ' + l.side;
+    el.children[0].textContent = l.text;
+    el.children[1].children[0].textContent = no;
+    el.children[1].children[1].textContent = l.san;
+    rowsEl.appendChild(el);
+    keep.add(l.uci);
+  });
+  for (const [k, el] of nodes) if (!keep.has(k)) { el.remove(); nodes.delete(k); }
+  for (const [k, el] of nodes) {
+    if (!oldTop.has(k)) continue;
+    const dy = oldTop.get(k) - el.offsetTop, dx = oldLeft.get(k) - el.offsetLeft;
+    if (dx || dy) el.animate([{ transform: 'translate(' + dx + 'px,' + dy + 'px)' }, { transform: 'none' }], { duration: 380, easing: 'cubic-bezier(.2,.8,.2,1)' });
+  }
+}
+
+// ---------- following the broadcast ----------
+// Lichess sends a game's whole PGN again each time a move is played. It allows two such connections per
+// internet address, so when it refuses, the round is read again every few seconds instead.
+async function followRound(roundId, alive) {
+  while (alive()) {
+    let refused = false;
+    const ctl = new AbortController();
+    let dog = null;
+    try {
+      const r = await fetch(LI + '/api/stream/broadcast/round/' + roundId + '.pgn', { signal: ctl.signal, cache: 'no-store' });
+      if (r.status === 429) refused = true;
+      else if (r.ok) {
+        log('stream open');
+        const rd = pgnReader((h, sans) => { upsertGame(h, sans); refreshPosition(); });
+        const reader = r.body.getReader(), dec = new TextDecoder();
+        let idle = null;
+        const pet = () => { clearTimeout(dog); dog = setTimeout(() => ctl.abort(), 240000); };
+        pet();
+        for (;;) {
+          const { value, done } = await reader.read();
+          if (done || !alive()) break;
+          pet();
+          rd.feed(dec.decode(value, { stream: true }));
+          clearTimeout(idle); idle = setTimeout(() => rd.idle(), 1500);
+        }
+        clearTimeout(idle);
+      }
+    } catch (e) { log('stream closed', e.message); }
+    clearTimeout(dog);
+    ctl.abort();
+    if (!alive()) return;
+    if (refused) {
+      log('stream refused, reading the round every 5 seconds');
+      for (let i = 0; i < 12 && alive(); i++) {
+        try {
+          const r = await fetch(LI + '/api/broadcast/round/' + roundId + '.pgn', { cache: 'no-store' });
+          if (r.ok) { const rd = pgnReader(upsertGame); rd.feed(await r.text()); rd.end(); refreshPosition(); }
+        } catch (e) { log('poll failed', e.message); }
+        await sleep(5000);
+      }
+    } else await sleep(3000);
+  }
+}
+async function followTour(tourId) {
+  let roundId = '';
+  for (;;) {
+    try {
+      const j = await (await fetch(LI + '/api/broadcast/' + tourId, { cache: 'no-store' })).json();
+      const now = Date.now(), rounds = j.rounds || [];
+      const r = rounds.find(x => x.ongoing) || rounds.filter(x => !x.finished && x.startsAt && x.startsAt <= now + 3600000).pop()
+        || rounds.filter(x => x.finished).pop() || rounds[0];
+      if (r && r.id !== roundId) {
+        roundId = r.id; games.clear(); pos = null; draw();
+        const mine = roundId;
+        followRound(mine, () => roundId === mine);
+      }
+    } catch (e) { log('tournament read failed', e.message); }
+    await sleep(120000);
+  }
+}
+
+engine.start();
+render();
+const li = SRC.match(/lichess\.org\/broadcast\/([^?#\s]+)/);
+if (FEN) { upsertGame({ GameURL: 'fen', FEN, Result: '*' }, []); refreshPosition(); }
+else if (li) {
+  const parts = li[1].split('/').filter(Boolean);
+  if (parts.length >= 3) {
+    if (parts[3]) pinned = LI + '/broadcast/' + parts.slice(0, 4).join('/');
+    followRound(parts[2], () => true);
+  } else followTour(parts[parts.length - 1]);
+} else if (SRC) { document.body.classList.remove('off'); note('bad', 'This needs a Lichess broadcast link'); }
+})();
+</script>
+</body>
+</html>

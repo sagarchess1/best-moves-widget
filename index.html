@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Best moves widget: set up</title>
+<style>
+@font-face { font-family: Montserrat; font-weight: 500; src: url(fonts/Montserrat-Medium.ttf); }
+@font-face { font-family: Montserrat; font-weight: 700; src: url(fonts/Montserrat-Bold.ttf); }
+@font-face { font-family: Montserrat; font-weight: 800; src: url(fonts/Montserrat-ExtraBold.ttf); }
+* { box-sizing: border-box; }
+body { margin: 0; background: #121216; color: #ececf2; font: 500 15px/1.5 Montserrat, "Segoe UI", sans-serif; }
+main { max-width: 760px; margin: 0 auto; padding: 32px 22px 60px; }
+h1 { margin: 0 0 6px; font-size: 24px; font-weight: 800; display: flex; align-items: center; gap: 12px; }
+h1::before { content: ""; width: 6px; height: 24px; border-radius: 3px; background: #c80d28; }
+p.lead { margin: 0 0 22px; color: #a3a3b2; }
+section { background: #1c1c23; border: 1px solid #2c2c36; border-radius: 14px; padding: 18px; margin-bottom: 18px; }
+h2 { margin: 0 0 10px; font-size: 12px; font-weight: 800; letter-spacing: .14em; text-transform: uppercase; color: #9a9aa8; }
+input[type=text] { width: 100%; background: #101014; color: #fff; border: 1px solid #3a3a46; border-radius: 9px; padding: 11px 12px; font: inherit; }
+input:focus { outline: 2px solid #c80d28; border-color: transparent; }
+button { font: inherit; font-weight: 700; color: #fff; background: #2c2c36; border: 1px solid #3f3f4c; border-radius: 9px; padding: 9px 14px; cursor: pointer; }
+button:hover { background: #383845; }
+button.on { background: #f4f4f6; color: #121216; border-color: #f4f4f6; }
+button.main { background: #c80d28; border-color: #c80d28; }
+.line { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-top: 12px; }
+.line > span { color: #a3a3b2; margin: 0 4px 0 8px; }
+.line > span:first-child { margin-left: 0; }
+.hint { color: #8d8d9b; font-size: 13px; margin-top: 10px; }
+code { display: block; background: #101014; border: 1px solid #2c2c36; border-radius: 8px; padding: 10px 12px; font: 500 13px Consolas, monospace; color: #dedee8; word-break: break-all; }
+iframe { width: 100%; max-width: 440px; border: 0; border-radius: 10px; display: block; aspect-ratio: 440 / 330; }
+iframe.strip { max-width: none; aspect-ratio: 1200 / 115; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Best moves widget</h1>
+  <p class="lead">Paste the game once, copy one address into OBS, and that is all. Nothing else needs to stay open.</p>
+
+  <section>
+    <h2>1. The game</h2>
+    <input type="text" id="src" placeholder="Paste a Lichess broadcast link: the tournament, a round, or one board">
+    <div class="hint">A tournament link follows the round being played and moves to the next round by itself, so one address lasts the whole event.</div>
+    <div class="line">
+      <span>Shape</span><button data-k="layout" data-v="">Card</button><button data-k="layout" data-v="strip">Strip</button>
+      <span>Moves</span><button data-k="lines" data-v="1">1</button><button data-k="lines" data-v="2">2</button><button data-k="lines" data-v="">3</button>
+    </div>
+  </section>
+
+  <section>
+    <h2>2. Address for OBS</h2>
+    <code id="url">Paste a link above first.</code>
+    <div class="line"><button class="main" id="copy">Copy address</button><span id="size"></span></div>
+    <div class="hint">In OBS: Sources, +, Browser. Paste the address, set the width and height shown here, and press OK. The background is see-through.</div>
+  </section>
+
+  <section>
+    <h2>How it will look</h2>
+    <iframe id="pv" title="Preview"></iframe>
+    <div class="hint">The evaluation comes from Lichess when Lichess has it. When it does not, a small Stockfish inside the widget fills in.</div>
+  </section>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+const opt = { layout: '', lines: '' };
+let timer = null;
+function address(preview) {
+  const src = $('src').value.trim();
+  if (!/lichess\.org\/broadcast\//.test(src)) return '';
+  const u = new URL('widget.html', location.href);
+  u.searchParams.set('src', src.replace(/[?#].*$/, ''));
+  for (const k in opt) if (opt[k]) u.searchParams.set(k, opt[k]);
+  if (preview) u.searchParams.set('bg', '1');
+  return u.toString();
+}
+function update() {
+  document.querySelectorAll('button[data-k]').forEach(b => b.classList.toggle('on', opt[b.dataset.k] === b.dataset.v));
+  const a = address(false);
+  $('url').textContent = a || ($('src').value.trim() ? 'That is not a Lichess broadcast link.' : 'Paste a link above first.');
+  $('size').textContent = a ? (opt.layout === 'strip' ? 'Width 1200, height 115' : 'Width 440, height 330') : '';
+  $('pv').className = opt.layout === 'strip' ? 'strip' : '';
+  clearTimeout(timer);
+  timer = setTimeout(() => { const p = address(true); if ($('pv').dataset.a !== p) { $('pv').dataset.a = p; $('pv').src = p || 'about:blank'; } }, 500);
+}
+document.querySelectorAll('button[data-k]').forEach(b => b.onclick = () => { opt[b.dataset.k] = b.dataset.v; update(); });
+$('src').oninput = update;
+$('copy').onclick = () => { const a = address(false); if (!a) return; navigator.clipboard.writeText(a); $('copy').textContent = 'Copied'; setTimeout(() => $('copy').textContent = 'Copy address', 1200); };
+update();
+</script>
+</body>
+</html>
