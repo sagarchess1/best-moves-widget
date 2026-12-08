@@ -15,14 +15,15 @@ Nothing else has to run. A tournament link follows the round being played and mo
 - Each row is the evaluation and the move with its number: `24. Nf3` when White is to play, `24...Nf6` when Black is.
 - Evaluations are from White's side: a white pill means White is better, a black pill means Black is better.
 - When the best move is the only good one, the heading changes to "Only move" and the row turns blue.
+- Move count slide (optional): of all the legal moves in the position, how many leave the side to move better, how many are equal, and how many leave the opponent better. Up to 0.30 either way counts as equal; beyond that a side is better. It can be shown by itself or in turn with the best moves.
 
 ## Where the evaluation comes from
 
-The widget reads the moves from the Lichess broadcast API. For each position it asks Lichess for its stored evaluation; when Lichess has fewer than three lines, a small Stockfish that runs inside the page fills in.
+The widget reads the moves from the Lichess broadcast API. For each position it asks Lichess for its stored evaluation; when Lichess has fewer than three lines, a small Stockfish that runs inside the page fills in. The move count comes from a second small Stockfish in the page that rates every legal move; it appears a few seconds after each move.
 
 ## Address options
 
-`widget.html?src=<Lichess broadcast link>` plus, if wanted: `layout=strip`, `lines=1` to `3`, `board=2` (second board of the round), `engine=0` (Lichess only), `lichess=0` (own engine only), `accent=c80d28` (colour of the small bar).
+`widget.html?src=<Lichess broadcast link>` plus, if wanted: `layout=strip`, `lines=1` to `3`, `board=2` (second board of the round), `engine=0` (Lichess only), `lichess=0` (own engine only), `accent=c80d28` (colour of the small bar), `slide=count` (the move count only) or `slide=both` (best moves and the move count in turn), `edge=0.5` (where "equal" ends and "better" begins, in pawns; 0.3 if left out).
 
 ## Credits and licences
 

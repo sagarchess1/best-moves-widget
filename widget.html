@@ -32,7 +32,15 @@ body.off .card { opacity: 0; transform: translateY(.7rem); }
 body.only .tag { color: #9dccff; }
 body.only .tag::before { background: var(--blue); }
 
-.rows { display: grid; gap: .42rem; margin-top: .8rem; }
+/* the two slides (best moves, move count) sit in the same place; one is seen at a time */
+.stack { display: grid; margin-top: .8rem; transition: opacity .25s ease; }
+.stack > * { grid-area: 1 / 1; min-width: 0; }
+.head { transition: opacity .25s ease; }
+body.fading .head, body.fading .stack { opacity: 0; }
+html.s-best #count, html.s-count #rows { display: none; }
+body.count #rows, body:not(.count) #count { visibility: hidden; }
+
+.rows { display: grid; gap: .42rem; align-content: start; }
 .row {
   display: flex; align-items: center; gap: .9rem; height: 3.05rem; padding: 0 .8rem 0 .5rem; overflow: hidden;
   border-radius: .7rem; background: rgba(255, 255, 255, .05); transition: background .3s, box-shadow .3s;
@@ -61,6 +69,13 @@ body.only .row.best .no { color: #d3e8ff; }
 .ghost { opacity: 0; animation: pulse 1.2s ease-in-out .9s infinite; }
 @keyframes pulse { 0%, 100% { opacity: .35; } 50% { opacity: .8; } }
 
+/* move count slide: how many legal moves leave the side to move better, equal, or worse */
+.crow { height: 3.2333rem; gap: .8rem; }
+.crow > * { transition: opacity .3s; }
+.crow .pill { width: 3.7rem; font-size: 1.5rem; padding: .22rem 0; }
+.crow.zero > * { opacity: .38; }
+.lab { white-space: nowrap; font-size: 1.3rem; font-weight: 700; color: #e4e4ec; }
+
 /* wide strip for a bottom band: layout=strip */
 html.strip .card { display: flex; align-items: center; gap: 1.1rem; padding: .8rem 1rem; }
 html.strip .head { flex: none; }
@@ -68,8 +83,11 @@ html.strip .head { flex: none; }
 html.strip .tag { font-size: 1.5rem; gap: .7rem; letter-spacing: .14em; }
 html.strip .tag::before { width: .42rem; height: 3.1rem; border-radius: .21rem; }
 html.strip .words { flex-direction: column; gap: 0; line-height: 1.1; }
-html.strip .rows { flex: 1; margin-top: 0; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .6rem; }
+html.strip .stack { flex: 1; margin-top: 0; }
+html.strip .rows { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .6rem; }
 html.strip .row, html.strip .row.best { height: 3.6rem; }
+html.strip .crow { gap: .7rem; }
+html.strip .lab { font-size: 1.2rem; }
 html.strip .row .mv, html.strip .row.best .mv { font-size: 1.8rem; }
 html.strip .note { grid-column: 1 / -1; min-height: 3.6rem; }
 </style>
@@ -77,7 +95,10 @@ html.strip .note { grid-column: 1 / -1; min-height: 3.6rem; }
 <body class="off">
 <div class="card">
   <div class="head"><span class="tag"><span class="words"><span id="tag1">Best</span><span id="tag2">moves</span></span></span></div>
-  <div class="rows" id="rows"></div>
+  <div class="stack">
+    <div class="rows" id="rows"></div>
+    <div class="rows" id="count"></div>
+  </div>
 </div>
 <script>var module = { exports: {} };</script>
 <script src="chess.js"></script>
@@ -87,6 +108,9 @@ html.strip .note { grid-column: 1 / -1; min-height: 3.6rem; }
 // Address: widget.html?src=<Lichess broadcast link>  (&layout=strip, &lines=1..3, &board=2, &engine=0, &lichess=0, &accent=c80d28, &bg=1)
 // Each row is the evaluation and the move with its number: "24. Nf3" when White is to play, "24...Nf6" when Black is.
 // When the best move is the only good one, the heading turns to "Only move" and the row turns blue.
+// A second slide counts every legal move: how many leave the side to move better, how many are equal, how many
+// leave the opponent better. &slide=count shows only that slide, &slide=both shows the two in turn
+// (up to 0.30 either way is equal, beyond that a side is better; &edge=0.5 moves that line). The count comes from a second small Stockfish inside this page.
 (() => {
 const C = module.exports;
 const q = new URLSearchParams(location.search);
@@ -104,7 +128,14 @@ const GOOD_CLOUD = 24;       // a Lichess evaluation this deep stops the page's 
 const ENGINE_SECONDS = 60;   // the page's own engine thinks at most this long about one position
 const CLOUD_AT = [0, 6, 15, 30, 60, 120, 240];   // seconds after a move at which Lichess is asked (again)
 const ONLY_GAP = 0.25;       // how much worse the second move must be (on a scale from -1 lost to +1 won) for "only move"
+const SLIDE = ['count', 'both'].includes(q.get('slide')) ? q.get('slide') : 'best';   // best moves, move count, or the two in turn
+const EDGE = Math.round((+q.get('edge') > 0 ? +q.get('edge') : 0.3) * 100);   // up to this many centipawns either way is equal; beyond it a side is "better"
+const COUNT_MIN_DEPTH = 12;  // the move count shows nothing before every move has been looked at this deep
+const COUNT_DEPTH = 18;      // ...and stops here, or after COUNT_SECONDS
+const COUNT_SECONDS = 40;
+const BEST_SHOWN = 10, COUNT_SHOWN = 6;   // with slide=both: seconds on each slide
 
+document.documentElement.classList.add('s-' + SLIDE);
 if (q.get('layout') === 'strip') document.documentElement.classList.add('strip');
 if (q.get('bg')) document.documentElement.classList.add('bg');
 if (/^[0-9a-f]{6}$/i.test(q.get('accent') || '')) document.documentElement.style.setProperty('--accent', '#' + q.get('accent'));
@@ -179,7 +210,7 @@ let cloud = null, local = null;    // { depth, lines: [{ type: 'cp'|'mate', val 
 let cloudTimers = [];
 function refreshPosition() {
   const g = pickGame();
-  if (!g) { pos = null; engine.setPosition(null); return draw(); }
+  if (!g) { pos = null; engine.setPosition(null); counter.setPosition(null); return draw(); }
   const key = g.startFen + ' ' + g.ucis.join(' ');
   if (pos && pos.key === key && pos.result === g.result) return;
   const changed = !pos || pos.key !== key;
@@ -197,12 +228,14 @@ function refreshPosition() {
     cmd: 'position ' + (g.startFen === START_FEN ? 'startpos' : 'fen ' + g.startFen) + (g.ucis.length ? ' moves ' + g.ucis.join(' ') : ''),
   };
   if (changed) {
-    cloud = null; local = null;
+    cloud = null; local = null; all = null;
     cloudTimers.forEach(clearTimeout); cloudTimers = [];
     if (legal.length) {
       if (USE_LICHESS) for (const s of CLOUD_AT) cloudTimers.push(setTimeout(askLichess, s * 1000, pos));
       if (USE_ENGINE) engine.setPosition(pos);
-    } else engine.setPosition(null);
+      counter.setPosition(pos);
+    } else { engine.setPosition(null); counter.setPosition(null); }
+    if (SLIDE === 'both') { turnLeft = BEST_SHOWN; showSlide('best', true); }
   }
   draw();
 }
@@ -275,6 +308,71 @@ const engine = {
   },
 };
 
+// ---------- a second small Stockfish that rates every legal move (for the move count slide) ----------
+// It runs with as many lines as there are legal moves. Stockfish prints the whole list, line 1 to line N, each
+// time it finishes a depth; a list is taken only when it is complete.
+let all = null;                    // { key, depth, lines: [{ type, val (White's side), pv: [uci] }] }
+const counter = {
+  w: null, state: 'off', want: null, cur: null, batch: null,
+  start() {
+    if (SLIDE === 'best') return;
+    try { this.w = new Worker('sf/stockfish-19-lite-single.js'); } catch (e) { log('no worker for the count', e.message); return; }
+    this.w.onerror = e => { log('count engine error', e.message); this.state = 'off'; };
+    this.w.onmessage = ev => this.onLine(String(ev.data));
+    this.state = 'boot';
+    this.w.postMessage('uci');
+  },
+  send(s) { if (this.w) this.w.postMessage(s); },
+  onLine(l) {
+    if (l === 'uciok') { this.send('setoption name MultiPV value 256'); this.send('setoption name Hash value 64'); this.send('isready'); }
+    else if (l === 'readyok' && this.state === 'boot') { this.state = 'idle'; this.kick(); }
+    else if (l.startsWith('bestmove')) { this.state = 'idle'; this.kick(); }
+    else if (this.state === 'searching' && l.startsWith('info') && l.includes(' pv ')) {
+      if (!pos || !this.cur || this.cur.key !== pos.key) return;
+      const idx = +(l.match(/ multipv (\d+)/) || [0, 1])[1] - 1;
+      if (idx === 0) this.batch = [];
+      if (!this.batch) return;
+      const sc = l.match(/ score (cp|mate) (-?\d+)/);
+      if (!sc || /bound/.test(l)) { this.batch = null; return; }   // not an exact value: wait for the next list
+      const sign = pos.stm === 'w' ? 1 : -1;
+      this.batch[idx] = { depth: +(l.match(/ depth (\d+)/) || [0, 0])[1], type: sc[1], val: +sc[2] * sign, pv: l.split(' pv ')[1].trim().split(/\s+/) };
+      if (idx < pos.legal - 1) return;
+      const b = this.batch; this.batch = null;
+      for (let i = 0; i < pos.legal; i++) if (!b[i]) return;
+      const depth = Math.min(...b.map(x => x.depth));
+      if (!all || all.key !== pos.key || depth >= all.depth) { all = { key: pos.key, depth, lines: b }; draw(); }
+    }
+  },
+  setPosition(p) { this.want = p; this.kick(); },
+  kick() {
+    if (this.state === 'searching') {
+      if (!this.want || !this.cur || this.want.key !== this.cur.key) { this.send('stop'); this.state = 'stopping'; }
+      return;
+    }
+    if (this.state !== 'idle' || !this.want) return;
+    if (this.cur && this.cur.key === this.want.key) return;
+    this.cur = this.want; this.batch = null;
+    this.send(this.cur.cmd);
+    this.send('go depth ' + COUNT_DEPTH + ' movetime ' + COUNT_SECONDS * 1000);
+    this.state = 'searching';
+  },
+};
+// How many legal moves leave the side to move better, how many are equal, how many leave the opponent better.
+// A move shown on the best-moves slide keeps the value shown there, so the two slides never disagree.
+function countMoves(src) {
+  if (!pos || !all || all.key !== pos.key || all.depth < COUNT_MIN_DEPTH || pos.status === 'mate' || pos.status === 'stalemate') return null;
+  const st = C.parseFen(pos.fen), L = C.legal(st), seen = new Map();
+  const add = l => { const m = l.pv.length ? C.fromUci(st, normUci(st, l.pv[0]), L) : null; if (m) seen.set(C.toUci(m), l); };
+  all.lines.forEach(add);
+  if (src) src.lines.filter(Boolean).forEach(add);
+  const mover = pos.stm === 'w' ? 1 : -1, t = { up: 0, eq: 0, down: 0, total: seen.size, depth: all.depth };
+  for (const l of seen.values()) {
+    const v = mover * (l.type === 'mate' ? (l.val > 0 ? 1e6 : -1e6) : l.val);
+    if (v > EDGE) t.up++; else if (v < -EDGE) t.down++; else t.eq++;
+  }
+  return t;
+}
+
 // ---------- from engine lines to what is shown ----------
 function fmtEval(l) {
   if (l.type === 'mate') return { text: (l.val > 0 ? '+' : '−') + 'M' + Math.abs(l.val), side: l.val > 0 ? 'w' : 'b' };
@@ -324,6 +422,48 @@ function note(kind, text, ghost) {
   }
 }
 function draw() { if (!drawTimer) drawTimer = setTimeout(() => { drawTimer = null; render(); }, 200); }
+
+// which slide is seen: 'best' or 'count'. With slide=both they take turns, and a new move brings back the best moves.
+let slide = SLIDE === 'count' ? 'count' : 'best', countReady = false, turnLeft = BEST_SHOWN, fadeTimer = null;
+function showSlide(name, atOnce) {
+  if (atOnce) { clearTimeout(fadeTimer); fadeTimer = null; document.body.classList.remove('fading'); slide = name; return; }
+  if (slide === name || fadeTimer) return;
+  document.body.classList.add('fading');
+  fadeTimer = setTimeout(() => { fadeTimer = null; slide = name; document.body.classList.remove('fading'); render(); }, 270);
+}
+if (SLIDE === 'both') setInterval(() => {
+  if (!pos || --turnLeft > 0) return;
+  if (slide === 'best') { if (countReady) { showSlide('count'); turnLeft = COUNT_SHOWN; } else turnLeft = 1; }
+  else { showSlide('best'); turnLeft = BEST_SHOWN; }
+}, 1000);
+
+const countEl = document.getElementById('count');
+let countKind = '';
+function drawCount(t) {
+  if (SLIDE === 'best') return;
+  const kind = t ? 'rows' : pos.status === 'mate' ? 'mate' : pos.status === 'stalemate' ? 'stale' : 'wait';
+  if (kind !== countKind) {
+    countKind = kind; countEl.innerHTML = '';
+    for (let i = 0; i < (kind === 'rows' || kind === 'wait' ? 3 : 1); i++) {
+      const d = document.createElement('div');
+      if (kind === 'rows') { d.className = 'row crow in'; d.innerHTML = '<span class="pill"></span><span class="lab"></span>'; }
+      else if (kind === 'wait') d.className = 'row crow ghost';
+      else { d.className = 'note'; d.textContent = kind === 'mate' ? 'Checkmate' : 'Stalemate'; }
+      countEl.appendChild(d);
+    }
+  }
+  if (!t) return;
+  const w = pos.stm === 'w';
+  const rows = [[t.up, w ? 'w' : 'b', (w ? 'White' : 'Black') + ' better'], [t.eq, 'eq', 'Equal'], [t.down, w ? 'b' : 'w', (w ? 'Black' : 'White') + ' better']];
+  rows.forEach((r, i) => {
+    const el = countEl.children[i];
+    el.classList.toggle('zero', !r[0]);
+    el.children[0].className = 'pill ' + r[1];
+    el.children[0].textContent = r[0];
+    el.children[1].textContent = r[2];
+  });
+}
+
 function render() {
   if (!SRC && !FEN) { document.body.classList.remove('off'); return note('help', 'Add the game to the address: ?src= and a Lichess broadcast link'); }
   document.body.classList.toggle('off', !pos);
@@ -333,10 +473,16 @@ function render() {
   const raw = src ? src.lines.filter(Boolean) : [];
   const lines = raw.slice(0, LINES).map(l => describe(l, pos.fen)).filter(Boolean);
   const only = lines.length > 0 && isOnlyMove(raw, lines[0]);
-  document.body.classList.toggle('only', only);
-  document.getElementById('tag1').textContent = only ? 'Only' : 'Best';
-  document.getElementById('tag2').textContent = only || LINES === 1 ? 'move' : 'moves';
-  if (DEBUG) document.title = src ? (src === cloud ? 'Lichess' : 'Page engine') + ' depth ' + src.depth : 'waiting';
+  const tally = SLIDE === 'best' ? null : countMoves(src);
+  countReady = !!tally;
+  if (slide === 'count' && SLIDE === 'both' && !tally) showSlide('best', true);
+  const onCount = slide === 'count';
+  document.body.classList.toggle('count', onCount);
+  document.body.classList.toggle('only', only && !onCount);
+  document.getElementById('tag1').textContent = onCount ? (tally ? tally.total : 'All') : only ? 'Only' : 'Best';
+  document.getElementById('tag2').textContent = onCount ? (tally && tally.total === 1 ? 'move' : 'moves') : only || LINES === 1 ? 'move' : 'moves';
+  if (DEBUG) document.title = (src ? (src === cloud ? 'Lichess' : 'Page engine') + ' depth ' + src.depth : 'waiting') + (SLIDE === 'best' ? '' : ', count ' + (tally ? tally.up + '/' + tally.eq + '/' + tally.down + ' depth ' + tally.depth : 'waiting'));
+  drawCount(tally);
   if (pos.status === 'mate') return note('mate', 'Checkmate');
   if (pos.status === 'stalemate') return note('stale', 'Stalemate');
   if (!lines.length) return note('wait', '', true);
@@ -433,6 +579,7 @@ async function followTour(tourId) {
 }
 
 engine.start();
+counter.start();
 render();
 const li = SRC.match(/lichess\.org\/broadcast\/([^?#\s]+)/);
 if (FEN) { upsertGame({ GameURL: 'fen', FEN, Result: '*' }, []); refreshPosition(); }

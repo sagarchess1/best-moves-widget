@@ -44,6 +44,10 @@ iframe.strip { max-width: none; aspect-ratio: 1200 / 115; }
       <span>Shape</span><button data-k="layout" data-v="">Card</button><button data-k="layout" data-v="strip">Strip</button>
       <span>Moves</span><button data-k="lines" data-v="1">1</button><button data-k="lines" data-v="2">2</button><button data-k="lines" data-v="">3</button>
     </div>
+    <div class="line">
+      <span>Slide</span><button data-k="slide" data-v="">Best moves</button><button data-k="slide" data-v="count">Move count</button><button data-k="slide" data-v="both">Both in turn</button>
+    </div>
+    <div class="hint">Move count: of all the legal moves, how many leave the side to move better, how many are equal, and how many leave the opponent better (up to 0.30 either way is equal; beyond that a side is better).</div>
   </section>
 
   <section>
@@ -56,12 +60,12 @@ iframe.strip { max-width: none; aspect-ratio: 1200 / 115; }
   <section>
     <h2>How it will look</h2>
     <iframe id="pv" title="Preview"></iframe>
-    <div class="hint">The evaluation comes from Lichess when Lichess has it. When it does not, a small Stockfish inside the widget fills in.</div>
+    <div class="hint">The evaluation comes from Lichess when Lichess has it. When it does not, a small Stockfish inside the widget fills in. The move count always comes from that small Stockfish, a few seconds after each move.</div>
   </section>
 </main>
 <script>
 const $ = id => document.getElementById(id);
-const opt = { layout: '', lines: '' };
+const opt = { layout: '', lines: '', slide: '' };
 let timer = null;
 function address(preview) {
   const src = $('src').value.trim();
