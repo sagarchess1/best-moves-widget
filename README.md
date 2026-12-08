@@ -19,11 +19,11 @@ Nothing else has to run. A tournament link follows the round being played and mo
 
 ## Where the evaluation comes from
 
-The widget reads the moves from the Lichess broadcast API. For each position it asks Lichess for its stored evaluation; when Lichess has fewer than three lines, a small Stockfish that runs inside the page fills in. The move count comes from a second small Stockfish in the page that rates every legal move. To stay light on the streaming computer it looks to depth 12, which takes a few seconds on one processor core after each move, and then rests until the next move.
+The widget reads the moves from the Lichess broadcast API. For each position it asks Lichess for its stored evaluation; when Lichess has fewer than three lines, or lines shallower than depth 18, a small Stockfish that runs inside the page fills in, looks to depth 18 and stops. The move count comes from a second small Stockfish in the page that rates every legal move. To stay light on the streaming computer it looks to depth 12, which takes a few seconds on one processor core after each move, and then rests until the next move.
 
 ## Address options
 
-`widget.html?src=<Lichess broadcast link>` plus, if wanted: `layout=strip`, `lines=1` to `3`, `board=2` (second board of the round), `engine=0` (Lichess only), `lichess=0` (own engine only), `accent=c80d28` (colour of the small bar), `slide=count` (the move count only) or `slide=both` (best moves and the move count in turn), `edge=0.5` (where "equal" ends and "better" begins, in pawns; 0.3 if left out), `depth=14` (how deep the move count looks; 12 if left out), `sesse=1` (take the move count from the live analysis at analysis.sesse.net while it follows the same game, with the widget's own engine filling in otherwise; that feed cannot be read by a browser page on another site, so on this hosted copy the option changes nothing).
+`widget.html?src=<Lichess broadcast link>` plus, if wanted: `layout=strip`, `lines=1` to `3`, `board=2` (second board of the round), `engine=0` (Lichess only), `lichess=0` (own engine only), `accent=c80d28` (colour of the small bar), `slide=count` (the move count only) or `slide=both` (best moves and the move count in turn), `edge=0.5` (where "equal" ends and "better" begins, in pawns; 0.3 if left out), `depth=14` (how deep the move count looks; 12 if left out), `bestdepth=22` (how deep the page's engine looks for the best moves; 18 if left out), `sesse=1` (take the move count from the live analysis at analysis.sesse.net while it follows the same game, with the widget's own engine filling in otherwise; that feed cannot be read by a browser page on another site, so on this hosted copy the option changes nothing).
 
 ## Credits and licences
 

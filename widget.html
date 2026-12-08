@@ -67,7 +67,8 @@ body.only .row.best { background: linear-gradient(90deg, rgba(47, 143, 255, .55)
 body.only .row.best .no { color: #d3e8ff; }
 
 .note { min-height: 3.6rem; padding: .6rem 1rem; display: flex; align-items: center; justify-content: center; text-align: center; font-size: 1.05rem; font-weight: 600; color: #a5a5b4; border-radius: .7rem; background: rgba(255, 255, 255, .05); }
-.ghost { opacity: 0; animation: pulse 1.2s ease-in-out .9s infinite; }
+/* waiting rows pulse for about ten seconds, then hold still (a never-ending animation keeps the computer drawing) */
+.ghost { opacity: 0; animation: pulse 1.2s ease-in-out .9s 8 forwards; }
 @keyframes pulse { 0%, 100% { opacity: .35; } 50% { opacity: .8; } }
 
 /* move count slide: how many legal moves leave the side to move better, equal, or worse */
@@ -132,8 +133,11 @@ const DEBUG = !!q.get('debug');
 const LI = 'https://lichess.org';
 const START_FEN = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
 const MIN_DEPTH = 12;        // the page's own engine shows nothing before this depth
-const GOOD_CLOUD = 24;       // a Lichess evaluation this deep stops the page's own engine
-const ENGINE_SECONDS = 60;   // the page's own engine thinks at most this long about one position
+const GOOD_CLOUD = 24;       // once Lichess has an evaluation this deep it is not asked again for the position
+// The page's own engine is on a short leash too, so the widget stays light on the streaming computer: it stops at
+// depth 18 (&bestdepth=22 for deeper), and at once when Lichess has three lines at least that deep.
+const ENGINE_DEPTH = Math.max(12, Math.min(30, Math.round(+q.get('bestdepth')) || 18));
+const ENGINE_SECONDS = 60;   // a slow computer gives up on a position after this long
 const CLOUD_AT = [0, 6, 15, 30, 60, 120, 240];   // seconds after a move at which Lichess is asked (again)
 const ONLY_GAP = 0.25;       // how much worse the second move must be (on a scale from -1 lost to +1 won) for "only move"
 const SLIDE = ['count', 'both'].includes(q.get('slide')) ? q.get('slide') : 'best';   // best moves, move count, or the two in turn
@@ -285,7 +289,7 @@ async function askLichess(p) {
     })).filter(l => l.pv.length);
     if (!cloud || j.depth >= cloud.depth || lines.length > cloud.lines.length) cloud = { depth: j.depth, lines };
     log('lichess', j.depth, lines.length);
-    if (cloud.lines.length >= p.need && cloud.depth >= GOOD_CLOUD) engine.setPosition(null);   // no need to keep thinking
+    if (cloud.lines.length >= p.need && cloud.depth >= Math.min(GOOD_CLOUD, ENGINE_DEPTH)) engine.setPosition(null);   // Lichess is already as deep as the page's engine would go
     draw();
   } catch (e) { log('lichess failed', e.message); }
 }
@@ -328,7 +332,7 @@ const engine = {
     if (this.cur && this.cur.key === this.want.key) return;
     this.cur = this.want;
     this.send(this.cur.cmd);
-    this.send('go movetime ' + ENGINE_SECONDS * 1000);
+    this.send('go depth ' + ENGINE_DEPTH + ' movetime ' + ENGINE_SECONDS * 1000);
     this.state = 'searching';
   },
 };
