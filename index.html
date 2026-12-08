@@ -9,6 +9,7 @@
 @font-face { font-family: Montserrat; font-weight: 700; src: url(fonts/Montserrat-Bold.ttf); }
 @font-face { font-family: Montserrat; font-weight: 800; src: url(fonts/Montserrat-ExtraBold.ttf); }
 * { box-sizing: border-box; }
+[hidden] { display: none !important; }
 body { margin: 0; background: #121216; color: #ececf2; font: 500 15px/1.5 Montserrat, "Segoe UI", sans-serif; }
 main { max-width: 760px; margin: 0 auto; padding: 32px 22px 60px; }
 h1 { margin: 0 0 6px; font-size: 24px; font-weight: 800; display: flex; align-items: center; gap: 12px; }
@@ -48,6 +49,10 @@ iframe.strip { max-width: none; aspect-ratio: 1200 / 115; }
       <span>Slide</span><button data-k="slide" data-v="">Best moves</button><button data-k="slide" data-v="count">Move count</button><button data-k="slide" data-v="both">Both in turn</button>
     </div>
     <div class="hint">Move count: of all the legal moves, how many leave the side to move better, how many are equal, and how many leave the opponent better (up to 0.30 either way is equal; beyond that a side is better).</div>
+    <div class="line" id="sesseLine" hidden>
+      <span>Count from</span><button data-k="sesse" data-v="">This widget</button><button data-k="sesse" data-v="1">Sesse</button>
+    </div>
+    <div class="hint" id="sesseHint" hidden>Sesse: the count is taken from analysis.sesse.net while it follows the same game, and the widget's own engine fills in when it does not. This choice works only while the black window on this computer stays open.</div>
   </section>
 
   <section>
@@ -60,12 +65,14 @@ iframe.strip { max-width: none; aspect-ratio: 1200 / 115; }
   <section>
     <h2>How it will look</h2>
     <iframe id="pv" title="Preview"></iframe>
-    <div class="hint">The evaluation comes from Lichess when Lichess has it. When it does not, a small Stockfish inside the widget fills in. The move count always comes from that small Stockfish, a few seconds after each move.</div>
+    <div class="hint">The evaluation comes from Lichess when Lichess has it. When it does not, a small Stockfish inside the widget fills in. The move count comes from a second small Stockfish that works for a few seconds after each move and then rests.</div>
   </section>
 </main>
 <script>
 const $ = id => document.getElementById(id);
-const opt = { layout: '', lines: '', slide: '' };
+const opt = { layout: '', lines: '', slide: '', sesse: '' };
+// Sesse's feed can be read only through the small program on this computer, so the choice is offered only there
+if (/^(localhost|127\.0\.0\.1)$/.test(location.hostname)) { $('sesseLine').hidden = false; $('sesseHint').hidden = false; }
 let timer = null;
 function address(preview) {
   const src = $('src').value.trim();

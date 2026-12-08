@@ -17,6 +17,7 @@ body { font-family: Montserrat, "Segoe UI", sans-serif; color: #fff; -webkit-fon
 html.bg body { background: #3a4a3f linear-gradient(135deg, #2c3a4a, #4a3a2c); min-height: 100vh; }
 
 .card {
+  position: relative;
   margin: .5rem; padding: 1rem;
   background: linear-gradient(165deg, rgba(30, 30, 38, .97), rgba(13, 13, 17, .97));
   border: 1px solid rgba(255, 255, 255, .1); border-radius: 1.1rem;
@@ -75,6 +76,10 @@ body.only .row.best .no { color: #d3e8ff; }
 .crow .pill { width: 3.7rem; font-size: 1.5rem; padding: .22rem 0; }
 .crow.zero > * { opacity: .38; }
 .lab { white-space: nowrap; font-size: 1.3rem; font-weight: 700; color: #e4e4ec; }
+/* small credit, seen only while the count on screen comes from Sesse's analysis */
+.by { position: absolute; top: 1.32rem; right: 1.15rem; font-size: .66rem; font-weight: 600; letter-spacing: .03em; color: #9a9aa8; opacity: 0; transition: opacity .25s ease; }
+body.sesse.count:not(.fading) .by { opacity: 1; }
+html.strip .by { top: .12rem; right: 1.1rem; font-size: .56rem; }
 
 /* wide strip for a bottom band: layout=strip */
 html.strip .card { display: flex; align-items: center; gap: 1.1rem; padding: .8rem 1rem; }
@@ -95,6 +100,7 @@ html.strip .note { grid-column: 1 / -1; min-height: 3.6rem; }
 <body class="off">
 <div class="card">
   <div class="head"><span class="tag"><span class="words"><span id="tag1">Best</span><span id="tag2">moves</span></span></span></div>
+  <span class="by">analysis.sesse.net</span>
   <div class="stack">
     <div class="rows" id="rows"></div>
     <div class="rows" id="count"></div>
@@ -110,7 +116,9 @@ html.strip .note { grid-column: 1 / -1; min-height: 3.6rem; }
 // When the best move is the only good one, the heading turns to "Only move" and the row turns blue.
 // A second slide counts every legal move: how many leave the side to move better, how many are equal, how many
 // leave the opponent better. &slide=count shows only that slide, &slide=both shows the two in turn
-// (up to 0.30 either way is equal, beyond that a side is better; &edge=0.5 moves that line). The count comes from a second small Stockfish inside this page.
+// (up to 0.30 either way is equal, beyond that a side is better; &edge=0.5 moves that line). The count comes from a
+// second small Stockfish inside this page that works for a few seconds after each move (&depth=14 for a deeper look),
+// or, with &sesse=1 where his feed can be read, from Sesse's live analysis.
 (() => {
 const C = module.exports;
 const q = new URLSearchParams(location.search);
@@ -130,10 +138,21 @@ const CLOUD_AT = [0, 6, 15, 30, 60, 120, 240];   // seconds after a move at whic
 const ONLY_GAP = 0.25;       // how much worse the second move must be (on a scale from -1 lost to +1 won) for "only move"
 const SLIDE = ['count', 'both'].includes(q.get('slide')) ? q.get('slide') : 'best';   // best moves, move count, or the two in turn
 const EDGE = Math.round((+q.get('edge') > 0 ? +q.get('edge') : 0.3) * 100);   // up to this many centipawns either way is equal; beyond it a side is "better"
-const COUNT_MIN_DEPTH = 12;  // the move count shows nothing before every move has been looked at this deep
-const COUNT_DEPTH = 18;      // ...and stops here, or after COUNT_SECONDS
-const COUNT_SECONDS = 40;
+// The count engine is kept on a short leash so the widget stays light on the streaming computer: it looks at every
+// legal move to depth 12, which takes a few seconds on one core, and then rests until the next move (&depth=14 for deeper).
+const COUNT_DEPTH = Math.max(8, Math.min(20, Math.round(+q.get('depth')) || 12));
+const COUNT_MIN_DEPTH = Math.min(12, COUNT_DEPTH);   // a count from Sesse is not shown below this depth either
+const COUNT_SECONDS = 40;    // a slow computer gives up on a position after this long
 const BEST_SHOWN = 10, COUNT_SHOWN = 6;   // with slide=both: seconds on each slide
+// &sesse=1: the move count is taken from Sesse's live analysis (analysis.sesse.net) while he is on the same position,
+// and the page's count engine does nothing. When he has no count for the position SESSE_WAIT seconds after a move
+// (another game, or his feed cannot be read), the page's count engine fills in. His server does not let a browser page
+// on another site read it, so his count arrives only when the widget is opened through server.js on this computer
+// (it passes the feed on at /sesse); anywhere else sesse=1 changes nothing but that short wait.
+const SESSE = q.get('sesse') === '1' && SLIDE !== 'best';
+const SESSE_URL = /^(localhost|127\.0\.0\.1)$/.test(location.hostname) ? '/sesse' : 'https://analysis.sesse.net/analysis.pl?ims=0&unique=' + Math.random();
+const SESSE_EVERY = 4, SESSE_SETTLED = 15;   // seconds between looks: on a new position, and once his numbers for it are in
+const SESSE_WAIT = 8;
 
 document.documentElement.classList.add('s-' + SLIDE);
 if (q.get('layout') === 'strip') document.documentElement.classList.add('strip');
@@ -228,13 +247,19 @@ function refreshPosition() {
     cmd: 'position ' + (g.startFen === START_FEN ? 'startpos' : 'fen ' + g.startFen) + (g.ucis.length ? ' moves ' + g.ucis.join(' ') : ''),
   };
   if (changed) {
-    cloud = null; local = null; all = null;
+    cloud = null; local = null; all = null; sesse = null;
     cloudTimers.forEach(clearTimeout); cloudTimers = [];
     if (legal.length) {
       if (USE_LICHESS) for (const s of CLOUD_AT) cloudTimers.push(setTimeout(askLichess, s * 1000, pos));
       if (USE_ENGINE) engine.setPosition(pos);
-      counter.setPosition(pos);
-    } else { engine.setPosition(null); counter.setPosition(null); }
+      clearTimeout(sesseWait);
+      if (SESSE) {
+        // give Sesse a few seconds first; the page's count engine starts only if he has nothing for this position
+        const p = pos;
+        counter.setPosition(null);
+        sesseWait = setTimeout(() => { if (pos && pos.key === p.key && !(sesse && sesse.key === p.key)) counter.setPosition(p); }, SESSE_WAIT * 1000);
+      } else counter.setPosition(pos);
+    } else { clearTimeout(sesseWait); engine.setPosition(null); counter.setPosition(null); }
     if (SLIDE === 'both') { turnLeft = BEST_SHOWN; showSlide('best', true); }
   }
   draw();
@@ -349,7 +374,8 @@ const counter = {
       if (!this.want || !this.cur || this.want.key !== this.cur.key) { this.send('stop'); this.state = 'stopping'; }
       return;
     }
-    if (this.state !== 'idle' || !this.want) return;
+    if (this.state !== 'idle') return;
+    if (!this.want) { this.cur = null; return; }
     if (this.cur && this.cur.key === this.want.key) return;
     this.cur = this.want; this.batch = null;
     this.send(this.cur.cmd);
@@ -357,15 +383,76 @@ const counter = {
     this.state = 'searching';
   },
 };
+// ---------- Sesse's live analysis: a value for every legal move, from a far bigger machine ----------
+// His feed gives the position he is on, a main line with its score, and "refutation_lines": every legal move
+// (by its name, "Nf3") with a score from a shallower many-lines search. Scores are from White's side:
+// ['cp', n] centipawns, ['M', n] or ['T', n] White wins (mate, tablebase), ['m', n] or ['t', n] Black wins, ['d'] drawn.
+let sesse = null;                  // { key, depth, lines } when he is on the position on air and has rated every move
+let sesseWait = null;              // the timer that lets the page's count engine start when he has nothing
+function sesseLine(score, uci) {
+  if (!score) return null;
+  const k = score[0];
+  if (k === 'cp') return { type: 'cp', val: +score[1] || 0, pv: [uci] };
+  if (k === 'd') return { type: 'cp', val: 0, pv: [uci], sure: true };
+  if (k === 'M' || k === 'T') return { type: 'mate', val: Math.max(1, +score[1] || 1), pv: [uci], sure: k === 'T' };
+  if (k === 'm' || k === 't') return { type: 'mate', val: -Math.max(1, +score[1] || 1), pv: [uci], sure: k === 't' };
+  return null;
+}
+function readSesse(j) {
+  if (!pos || !j || !j.position || !j.refutation_lines || !pos.legal) return;
+  const a = String(j.position.fen || '').split(' '), b = pos.fen.split(' ');
+  if (a[0] !== b[0] || a[1] !== b[1]) { log('sesse is on another position'); return; }   // another game, or a move behind or ahead
+  const st = C.parseFen(pos.fen), byUci = new Map();
+  let depth = 99;
+  for (const san in j.refutation_lines) {
+    const r = j.refutation_lines[san];
+    let m;
+    try { m = C.fromSan(st, san); } catch (e) { return; }
+    const l = sesseLine(r.score, C.toUci(m));
+    if (!l) return;
+    if (!l.sure) depth = Math.min(depth, +r.depth || 0);
+    byUci.set(l.pv[0], l);
+  }
+  if (byUci.size < pos.legal) { log('sesse has', byUci.size, 'of', pos.legal, 'moves'); return; }   // his many-lines search has not reached every move yet
+  // the main line is searched far deeper than the rest, so its first move takes the main score
+  try {
+    const u = C.toUci(C.fromSan(st, j.pv[0])), l = sesseLine(j.score, u);
+    if (l) byUci.set(u, l);
+  } catch (e) { /* no main line yet */ }
+  sesse = { key: pos.key, depth, lines: [...byUci.values()] };
+  log('sesse', byUci.size, 'moves, depth', depth);
+  draw();
+}
+async function followSesse() {
+  for (;;) {
+    let wait = SESSE_EVERY;
+    const have = sesse && pos && sesse.key === pos.key;
+    if (pos && pos.legal && !(have && pos.status !== 'live')) {
+      try {
+        const r = await fetch(SESSE_URL, { cache: 'no-store' });
+        if (r.ok) readSesse(await r.json()); else wait = 60;
+      } catch (e) { log('sesse could not be read', e.message); wait = 60; }
+      if (sesse && pos && sesse.key === pos.key) wait = Math.max(wait, SESSE_SETTLED);
+    }
+    // a new move ends the wait early
+    const key = pos && pos.key;
+    for (let i = 0; i < wait * 2 && (pos && pos.key) === key; i++) await sleep(500);
+  }
+}
+
 // How many legal moves leave the side to move better, how many are equal, how many leave the opponent better.
 // A move shown on the best-moves slide keeps the value shown there, so the two slides never disagree.
 function countMoves(src) {
-  if (!pos || !all || all.key !== pos.key || all.depth < COUNT_MIN_DEPTH || pos.status === 'mate' || pos.status === 'stalemate') return null;
+  if (!pos || pos.status === 'mate' || pos.status === 'stalemate') return null;
+  const own = all && all.key === pos.key && all.depth >= COUNT_MIN_DEPTH ? all : null;
+  const his = sesse && sesse.key === pos.key && sesse.depth >= COUNT_MIN_DEPTH ? sesse : null;
+  const base = his && own ? (his.depth >= own.depth ? his : own) : his || own;
+  if (!base) return null;
   const st = C.parseFen(pos.fen), L = C.legal(st), seen = new Map();
   const add = l => { const m = l.pv.length ? C.fromUci(st, normUci(st, l.pv[0]), L) : null; if (m) seen.set(C.toUci(m), l); };
-  all.lines.forEach(add);
+  base.lines.forEach(add);
   if (src) src.lines.filter(Boolean).forEach(add);
-  const mover = pos.stm === 'w' ? 1 : -1, t = { up: 0, eq: 0, down: 0, total: seen.size, depth: all.depth };
+  const mover = pos.stm === 'w' ? 1 : -1, t = { up: 0, eq: 0, down: 0, total: seen.size, depth: base.depth, sesse: base === his };
   for (const l of seen.values()) {
     const v = mover * (l.type === 'mate' ? (l.val > 0 ? 1e6 : -1e6) : l.val);
     if (v > EDGE) t.up++; else if (v < -EDGE) t.down++; else t.eq++;
@@ -479,9 +566,10 @@ function render() {
   const onCount = slide === 'count';
   document.body.classList.toggle('count', onCount);
   document.body.classList.toggle('only', only && !onCount);
+  document.body.classList.toggle('sesse', !!(tally && tally.sesse));
   document.getElementById('tag1').textContent = onCount ? (tally ? tally.total : 'All') : only ? 'Only' : 'Best';
   document.getElementById('tag2').textContent = onCount ? (tally && tally.total === 1 ? 'move' : 'moves') : only || LINES === 1 ? 'move' : 'moves';
-  if (DEBUG) document.title = (src ? (src === cloud ? 'Lichess' : 'Page engine') + ' depth ' + src.depth : 'waiting') + (SLIDE === 'best' ? '' : ', count ' + (tally ? tally.up + '/' + tally.eq + '/' + tally.down + ' depth ' + tally.depth : 'waiting'));
+  if (DEBUG) document.title = (src ? (src === cloud ? 'Lichess' : 'Page engine') + ' depth ' + src.depth : 'waiting') + (SLIDE === 'best' ? '' : ', count ' + (tally ? tally.up + '/' + tally.eq + '/' + tally.down + ' depth ' + tally.depth + (tally.sesse ? ' (Sesse)' : ' (page engine)') : 'waiting'));
   drawCount(tally);
   if (pos.status === 'mate') return note('mate', 'Checkmate');
   if (pos.status === 'stalemate') return note('stale', 'Stalemate');
@@ -580,6 +668,7 @@ async function followTour(tourId) {
 
 engine.start();
 counter.start();
+if (SESSE) followSesse();
 render();
 const li = SRC.match(/lichess\.org\/broadcast\/([^?#\s]+)/);
 if (FEN) { upsertGame({ GameURL: 'fen', FEN, Result: '*' }, []); refreshPosition(); }
